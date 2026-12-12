@@ -6,6 +6,7 @@ function mountAttic(open, playing) {
   const air=atticBreeze(ctx,get('room'))
   let lamp=true, zoom=1, x=0,y=0, z=1, tx=0,ty=0,scale, drag, moved=false, last=-100, timer
   const clamp=(n,r)=>Math.max(-r,Math.min(r,n))
+  const spots=new Map()
   function bounds(){
     tx=clamp(tx,Math.max(0,(1586*scale*zoom-innerWidth)*.5))
     ty=clamp(ty,Math.max(0,(992*scale*zoom-innerHeight)*.5))
@@ -29,6 +30,7 @@ function mountAttic(open, playing) {
   resize(); addEventListener('resize',resize)
   get('sign').onclick=get('back').onclick=()=>aim()
   stage.onwheel=e=>{
+    if(home.dataset.mode==='vista')return
     e.preventDefault()
     magnify(Math.exp(-clamp(e.deltaY,180)*.0018),e.clientX-innerWidth/2,e.clientY-innerHeight/2)
   }
@@ -38,7 +40,7 @@ function mountAttic(open, playing) {
     return b?Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY):0
   }
   stage.onpointerdown=e=>{
-    if(e.button!==0)return
+    if(e.button!==0||home.dataset.mode==='vista')return
     pointers.set(e.pointerId,e); moved=pointers.size>1
     drag={x:e.clientX,y:e.clientY,tx,ty,d:distance()}
     e.target.setPointerCapture(e.pointerId)
@@ -62,6 +64,10 @@ function mountAttic(open, playing) {
     clearTimeout(timer);get('toast').textContent=str;get('toast').classList.add('show')
     timer=setTimeout(()=>get('toast').classList.remove('show'),2800)
   }
+  function getSpotRect(key){
+    const el=spots.get(key)
+    return el?el.getBoundingClientRect():null
+  }
   const list=[
     ['books','翻阅书架',208,289,295,176],['music','留声机',182,462,171,195],
     ['latest','桌上新稿',665,470,221,64],['desktop','打开电脑',649,378,145,90],
@@ -74,26 +80,34 @@ function mountAttic(open, playing) {
   let pets=0
   for(const [i,[key,label,a,b,w,h]] of list.entries()){
     const el=document.createElement('button')
-    el.className='spot'+(i<5?' main':'');el.setAttribute('aria-label',label)
+    el.className='spot'+(i<5||key==='window'?' main':'')
+    el.dataset.spot=key
+    el.setAttribute('aria-label',label)
     el.style.cssText='left:'+a/15.86+'%;top:'+b/9.92+'%;width:'+w/15.86+'%;height:'+h/9.92+'%'
     el.innerHTML='<span>'+label+'</span>'
+    spots.set(key,el)
     el.onclick=e=>{
       if(e.detail && moved)return
       if(key==='violet'){message(label);return}
       if(key==='lamp'){lamp=!lamp;return}
       if(key==='cat'){
-        if(++pets===4){get('toast').classList.remove('show');open('note');pets=0;return}
+        if(++pets===4){get('toast').classList.remove('show');open('note',getSpotRect('note'));pets=0;return}
         message(['睡着了。','嘘。','它爪子底下好像压着张纸。'][pets-1])
         const sleep=document.createElement('b')
         sleep.className='sleep';sleep.textContent='z ᶻ'
         el.append(sleep);setTimeout(()=>sleep.remove(),1800);return
       }
-      if(key==='window'||key==='sofa'){aim(a+w/2,b+h/2,zoom>1.8?1:2.32);return}
-      open(key)
+      if(key==='sofa'){
+        const settle=zoom<=1.8
+        aim(a+w/2,b+h/2,settle?2.24:1)
+        if(settle)message('靠窗歇会儿。点上方天窗可推窗看雪。')
+        return
+      }
+      open(key,el.getBoundingClientRect())
     }
     get('places').append(el)
   }
-  home.ondblclick=e=>{if(e.target.id==='places')aim()}
+  home.ondblclick=e=>{if(e.target.id==='places'&&home.dataset.mode!=='vista')aim()}
   function reveal(){
     home.classList.add('discover')
     setTimeout(()=>home.classList.remove('discover'),4000)
@@ -150,7 +164,9 @@ function mountAttic(open, playing) {
       if(Math.abs(tx-x)+Math.abs(ty-y)+Math.abs(z-zoom)<.001)stage.dataset.pose=[tx,ty,zoom].join()
       else stage.dataset.pose=''
     }
-    if(now-lastPaint>(reduce?500:30)&&!get('reader').open){paint(reduce?0:now/1000);lastPaint=now}
+    const v=get('vista')
+    const vistaOpaque=v&&!v.hidden&&v.dataset.state==='open'
+    if(now-lastPaint>(reduce?500:30)&&!vistaOpaque){paint(reduce?0:now/1000);lastPaint=now}
     requestAnimationFrame(render)
   }
   requestAnimationFrame(render)
@@ -162,5 +178,5 @@ function mountAttic(open, playing) {
   },{once:true,passive:true})
   setTimeout(()=>{if(!interacted)hint.classList.add('show')},1300)
   setTimeout(()=>hint.classList.remove('show'),6100)
-  return {reset:()=>aim(),reveal,zoomBy:n=>magnify(n,0,0)}
+  return {reset:()=>aim(),reveal,zoomBy:n=>magnify(n,0,0),getSpotRect}
 }

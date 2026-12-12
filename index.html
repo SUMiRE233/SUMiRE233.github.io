@@ -7,14 +7,19 @@
 <link rel="canonical" href="https://sumire233.github.io/">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ctext y='53' font-size='56' fill='%23f2bc76'%3E✳%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="attic/vista.css">
+<link rel="stylesheet" href="book.css">
+<link rel="stylesheet" href="props.css">
 </head><body>
 <noscript>此阁楼需要 JavaScript，或直接访问<a href="museum.html">旧站</a>。</noscript>
 <main id="home" aria-label="冬日阁楼">
 <canvas id="sky"></canvas>
+<div id="camera">
 <div id="stage">
 <img src="attic/winter.png" alt="窗外雪落松林，咖啡还冒着热气，一只猫正睡在书架边。" id="room" draggable="false">
 <canvas id="weather" width="1586" height="992"></canvas>
 <div id="places"></div>
+</div>
 </div>
 <button id="sign" title="回到全景" aria-label="SUMiRE · 回到全景"></button>
 <nav>
@@ -24,11 +29,8 @@
 </nav>
 <div id="hint">轻触物件探索　·　滚轮靠近　·　拖动环顾</div>
 <button id="back" hidden>↙　回到全景</button>
-<div id="quick"><small>SUMiRE　 /　 冬日阁楼</small><div><button data-go="books">书架</button><button data-go="latest">最新一篇</button><button data-go="music">留声机</button></div></div>
+<div id="quick"><small>SUMiRE　 /　 冬日阁楼</small><div><button data-go="books">书架</button><button data-go="latest">最新一篇</button><button data-go="window">看雪</button><button data-go="music">留声机</button></div></div>
 <div id="toast" role="status"></div>
 </main>
-<dialog id="drawer" aria-label="阁楼菜单"><button class="close" aria-label="关闭">×</button><section></section></dialog>
-<dialog id="reader" aria-label="文章"><header><button class="close">←　返回</button><div><button id="readMusic" hidden>暂停音乐</button><button id="smaller">A−</button><button id="larger">A＋</button><button id="ink">夜读</button></div></header>
-<div id="paper" tabindex="0"><article></article></div><progress value="0" max="1"></progress></dialog>
-<script src="posts.js"></script><script src="music.js"></script><script src="attic/breeze.js"></script><script src="attic/scene.js"></script><script src="app.js"></script>
+<script src="posts.js"></script><script src="music.js"></script><script src="attic/breeze.js"></script><script src="attic/vista.js"></script><script src="attic/scene.js"></script><script src="book.js"></script><script src="props.js"></script><script src="app.js"></script>
 </body></html>

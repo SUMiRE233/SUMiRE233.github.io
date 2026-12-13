@@ -63,55 +63,22 @@
     transform 650ms cubic-bezier(0.22, 1, 0.36, 1) 0ms;
 }
 
+#vista canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
 #vista .vista-far {
-  position: absolute;
-  inset: -26px;
-  pointer-events: none;
   will-change: transform;
-  transform: translate3d(0, 0, 0) scale(1.06);
 }
 
-#vista .vista-bg,
-#vista .vista-weather,
-#vista .vista-frost,
-#vista .vista-frame {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  display: block;
-  pointer-events: none;
-}
-
-#vista .vista-photo {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: center 46%;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.9s ease, filter 1.2s ease;
-}
-
-#vista .vista-photo.is-loaded {
-  opacity: 1;
-}
-
-#vista .vista-daylight {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  mix-blend-mode: screen;
-}
-
-#vista .vista-frame-wrap {
-  position: absolute;
-  inset: -20px;
-  pointer-events: none;
-  will-change: transform;
-  transform: translate3d(0, 0, 0) scale(1.028);
+@media (prefers-reduced-motion: no-preference) {
+  #vista[data-state="open"] .vista-far {
+    transition: filter 12s linear;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

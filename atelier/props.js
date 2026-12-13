@@ -58,7 +58,7 @@
     let discOmega = 0
     let currentOrigin = null
 
-    const TARGET_OMEGA = 138 // deg/s (~23 rpm tactile groove glide)
+    const TARGET_OMEGA = 200 // 33⅓ RPM
 
     const stage = document.createElement('div')
     stage.id = 'prop-stage'
@@ -152,7 +152,7 @@
       }
 
       if (arm && playing && armBreathing && !reduce) {
-        const breathe = 26 + Math.sin(now * 0.0023) * 0.36
+        const breathe = 26 + player.progress()*15 + Math.sin(now * 0.0023) * 0.36
         arm.style.transform = 'rotate(' + breathe.toFixed(2) + 'deg)'
       }
 
@@ -170,6 +170,16 @@
       }
     }
 
+    function updateClock() {
+      if(activeKey!=='music')return
+      const clock=mover.querySelector('.groove-time')
+      if(!clock)return
+      const [elapsed,duration]=player.clock()
+      const fmt=n=>Math.floor(n/60)+':'+String(Math.floor(n%60)).padStart(2,'0')
+      clock.textContent=Number.isFinite(duration)?fmt(elapsed)+' / '+fmt(Math.round(duration)):'33⅓ RPM'
+    }
+    player.onClock(updateClock)
+
     function syncSound() {
       const playing = isPlaying()
       if (playing && activeKey !== 'music') {
@@ -179,14 +189,26 @@
       }
 
       if (activeKey !== 'music') return
+      updateClock()
 
       const deck = mover.querySelector('.gramo-deck')
       const toggle = mover.querySelector('#toggle')
       const arm = mover.querySelector('.gramo-arm')
+      const song = player.current()
+      mover.querySelector('.gramo-plate-title').textContent = song?.title || '等待第一张唱片'
+      mover.querySelector('.gramo-label-bottom').textContent = song?.title || 'SUMiRE'
+      mover.querySelector('.gramo-plate-kicker').textContent = song?.artist || 'WINTER ATTIC'
+      mover.querySelector('.gramo-caption').textContent = player.message() ||
+        (song ? '轻触唱片或拨动唱臂' : '可以在右边留下你的推荐。')
+      mover.querySelectorAll('[data-track]').forEach((btn,i)=>{
+        btn.setAttribute('aria-pressed',String(player.tracks[i]===song))
+      })
+      mover.querySelectorAll('[data-gramo-toggle]').forEach(btn=>btn.disabled=!song)
 
       if (deck) deck.classList.toggle('is-playing', playing)
       if (toggle) {
-        toggle.textContent = playing ? 'Ⅱ　暂停' : '▶　播放'
+        toggle.disabled=!song
+        toggle.textContent = playing ? 'Ⅱ　暂停' : player.status()==='loading'?'取消':'▶　播放'
         toggle.setAttribute('aria-pressed', String(playing))
       }
 
@@ -220,7 +242,7 @@
           '<button type="button" class="prop-dismiss prop-dismiss--brass" data-dismiss="close" aria-label="放回">× 放回</button>' +
           '<div class="gramo-plate">' +
             '<div class="gramo-plate-kicker">SIDE A &nbsp;·&nbsp; 01</div>' +
-            '<div class="gramo-plate-title">雪落在窗沿 <span>/ 阁楼习作 · 电钢琴</span></div>' +
+            '<div class="gramo-plate-title"></div>' +
           '</div>' +
           '<div class="gramo-well-wrap">' +
             '<div class="gramo-well">' +
@@ -228,7 +250,7 @@
                 '<div class="gramo-disc" style="transform:rotate(' + discAngle.toFixed(2) + 'deg)">' +
                   '<div class="gramo-label">' +
                     '<span class="gramo-label-top">SUMiRE<br>WINTER ATTIC</span>' +
-                    '<span class="gramo-label-bottom">雪落在窗沿</span>' +
+                    '<span class="gramo-label-bottom"></span>' +
                   '</div>' +
                 '</div>' +
                 '<div class="gramo-sheen"></div>' +
@@ -266,7 +288,7 @@
                   '</g>' +
                 '</svg>' +
               '</div>' +
-              '<div class="gramo-pilot"><i></i><span>33⅓ RPM</span></div>' +
+              '<div class="gramo-pilot"><i></i><span class="groove-time">33⅓ RPM</span></div>' +
             '</div>' +
           '</div>' +
           '<div class="gramo-controls">' +
@@ -278,8 +300,47 @@
               '</span>' +
             '</label>' +
           '</div>' +
-          '<p class="gramo-caption">拨动唱臂或轻触唱片，把针落在冬夜的槽纹里</p>' +
-        '</div>'
+          '<p class="gramo-caption"></p>' +
+        '</div>'+
+        '<aside class="crate"><small>SUMiRE　 /　 RECORDS</small><h2>阁楼藏片</h2>'+
+        '<div class="sleeves"></div>'+
+        '<label><input type="checkbox" id="autoPlay"> 下次来访时自动播放</label>'+
+        '<details><summary>给阁楼推荐一首歌　↗</summary>'+
+        '<form><input name="song" required maxlength="80" placeholder="曲名" aria-label="曲名">'+
+        '<input name="artist" required maxlength="80" placeholder="音乐人" aria-label="音乐人">'+
+        '<textarea name="reason" maxlength="240" placeholder="适合在什么时候听？" aria-label="推荐理由"></textarea>'+
+        '<p>将前往 GitHub 确认公开提交。请勿填写私人信息或上传音频。由博主审核后决定是否收录。</p>'+
+        '<button>去 GitHub 确认</button></form></details></aside>'
+
+      mover.classList.add('prop-mover--music')
+      const rack=mover.querySelector('.sleeves')
+      if(!player.tracks.length)rack.textContent='暂时空着'
+      player.tracks.forEach((song,i)=>{
+        const btn=document.createElement('button')
+        btn.dataset.track=i
+        const num=document.createElement('i')
+        num.textContent=String(i+1).padStart(2,'0')
+        const name=document.createElement('span')
+        name.textContent=song.title
+        const line=document.createElement('small')
+        line.textContent=song.artist
+        name.append(line)
+        btn.append(num,name)
+        btn.onclick=()=>player.select(song)
+        rack.append(btn)
+      })
+      const auto=mover.querySelector('#autoPlay')
+      auto.checked=player.auto()
+      auto.disabled=!player.current()
+      auto.onchange=()=>player.setAuto(auto.checked)
+      mover.querySelector('form').onsubmit=e=>{
+        e.preventDefault()
+        const data=new FormData(e.target)
+        const url=new URL('https://github.com/SUMiRE233/SUMiRE233.github.io/issues/new')
+        url.searchParams.set('title','[荐歌] '+data.get('artist')+' · '+data.get('song'))
+        url.searchParams.set('body','希望加入阁楼的曲目\n\n'+data.get('song')+' / '+data.get('artist')+'\n\n'+data.get('reason'))
+        window.open(url.href,'_blank','noopener,noreferrer')
+      }
 
       const vol = mover.querySelector('#volume')
       if (vol && player && typeof player.volume === 'function') {
@@ -291,16 +352,7 @@
         }
       }
 
-      const handleToggle = async () => {
-        const pending = player && typeof player.toggle === 'function' ? player.toggle() : null
-        syncSound()
-        if (typeof onSoundChange === 'function') onSoundChange()
-        if (pending) {
-          await pending
-          syncSound()
-          if (typeof onSoundChange === 'function') onSoundChange()
-        }
-      }
+      const handleToggle = () => player.toggle()
 
       const toggleBtn = mover.querySelector('#toggle')
       if (toggleBtn) toggleBtn.onclick = handleToggle
@@ -545,6 +597,7 @@
       closing = false
 
       applyOriginVars(key, originRect)
+      mover.classList.remove('prop-mover--music')
       render()
 
       stage.hidden = false

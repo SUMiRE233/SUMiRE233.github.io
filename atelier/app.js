@@ -135,3 +135,4 @@ document.addEventListener('keydown', e => {
 
 window.read = read
 window.openPlace = openPlace
+player.connect(updateSound)

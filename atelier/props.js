@@ -309,7 +309,7 @@
         '<form><input name="song" required maxlength="80" placeholder="曲名" aria-label="曲名">'+
         '<input name="artist" required maxlength="80" placeholder="音乐人" aria-label="音乐人">'+
         '<textarea name="reason" maxlength="240" placeholder="适合在什么时候听？" aria-label="推荐理由"></textarea>'+
-        '<p>将前往 GitHub 确认公开提交。请勿填写私人信息或上传音频。由博主审核后决定是否收录。</p>'+
+        '<p>将前往 GitHub 确认公开提交。请勿填写私人信息或上传音频。由SUMiRE鉴赏后决定是否收录。</p>'+
         '<button>去 GitHub 确认</button></form></details></aside>'
 
       mover.classList.add('prop-mover--music')

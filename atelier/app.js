@@ -122,7 +122,7 @@ $('quick').onclick = e => {
 }
 
 document.addEventListener('keydown', e => {
-  if (vista.isOpen() || books.isOpen() || props.isOpen() || e.ctrlKey || e.metaKey || e.altKey) return
+  if (document.querySelector('#arrival[open]') || vista.isOpen() || books.isOpen() || props.isOpen() || e.ctrlKey || e.metaKey || e.altKey) return
   if (e.key === '/') {
     e.preventDefault()
     openPlace('search')
@@ -135,4 +135,13 @@ document.addEventListener('keydown', e => {
 
 window.read = read
 window.openPlace = openPlace
-player.connect(updateSound)
+const firstVisit = document.documentElement.classList.contains('arriving') && window.welcomeToAttic
+player.connect(updateSound, !firstVisit)
+if (firstVisit) {
+  try { window.welcomeToAttic(player, stageEl, attic) }
+  catch (error) {
+    document.getElementById('arrival')?.remove()
+    document.documentElement.classList.remove('arriving')
+    console.warn('跳过入场动画', error)
+  }
+} else document.documentElement.classList.remove('arriving')

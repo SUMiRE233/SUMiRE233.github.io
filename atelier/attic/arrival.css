@@ -1,0 +1,56 @@
+/* Keep the room out of sight until the foreground is ready. */
+.arriving #home {visibility:hidden;animation:arrival-fallback 0s 8s forwards}
+.arriving.revealing #home {visibility:visible}
+@keyframes arrival-fallback {to {visibility:visible}}
+#arrival {
+  position:fixed;inset:0;margin:0;width:100%;height:100%;max-width:none;max-height:none;
+  padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;
+  overflow:hidden;color:#f4d8ac;animation:none;outline:none;
+  --box:min(46vh,52vw,445px);--mid:43%;
+}
+#arrival::backdrop {background:transparent;backdrop-filter:none}
+#arrival canvas {position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#arrival button {touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+#arrival:not(.keyboard) :focus-visible {outline:none}
+#arrival.keyboard :focus-visible {outline:1px solid #e3bd8594;outline-offset:6px}
+#arrival .instrument {
+  position:absolute;left:50%;top:var(--mid);translate:-50% -50%;width:var(--box);
+  aspect-ratio:1;padding:0;isolation:isolate;transform-origin:50% 61.4%;
+  animation:lower 1.6s cubic-bezier(.23,.84,.26,1) both;
+}
+@keyframes lower {
+  from{transform:translateY(-65vh) rotate(-7deg);opacity:0}
+  70%{transform:translateY(2%) rotate(.8deg);opacity:1}
+  to{transform:none}
+}
+#arrival img,#arrival svg {position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#arrival .instrument img {filter:drop-shadow(0 0 19px #ffa33b1f)}
+#arrival .instrument:hover img {filter:drop-shadow(0 0 24px #ffb43d3b)}
+#arrival .tonearm {transform-origin:1027px 766px;transform:rotate(-33deg);transition:transform .68s cubic-bezier(.4,.02,.2,1)}
+#arrival.rolling .tonearm {transform:rotate(0)}
+#arrival .label-ring{transform-origin:0 0;animation:revolve 1.8s linear infinite paused}
+#arrival.rolling .label-ring{animation-play-state:running}
+@keyframes revolve{to{transform:rotate(1turn)}}
+#arrival .invite {
+  position:absolute;top:calc(var(--mid) + var(--box) / 2 + 3.6vh);left:0;width:100%;
+  display:grid;justify-items:center;gap:9px;
+  animation:invitation 1s .8s both;transition:opacity .4s;
+}
+@keyframes invitation{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+#arrival .track {font:italic 15px Georgia,serif;letter-spacing:.17em;color:#c6ab8c}
+#arrival .play {display:flex;align-items:center;gap:14px;color:#ffe4bd;
+  font:17px/1.5 var(--serif);letter-spacing:.22em;border:0;margin:0;padding:8px 14px;background:transparent}
+#arrival .play::before,#arrival .play::after{content:'';width:34px;height:1px;background:linear-gradient(90deg,transparent,#c68f51)}
+#arrival .play::after{transform:scaleX(-1)}
+#arrival .play:hover {text-shadow:0 0 14px #ffb755}
+#arrival .quiet {
+  position:absolute;bottom:max(3.5vh,env(safe-area-inset-bottom));left:50%;translate:-50% 0;
+  white-space:nowrap;font-size:13px;letter-spacing:.15em;color:#c4ac90;
+}
+#arrival .quiet:hover{color:#ffe4bf}
+#arrival .invite.leaving{animation:none;opacity:0;pointer-events:none}
+#arrival .instrument.flying{animation:none;pointer-events:none}
+#arrival .quiet.skipping{bottom:3vh;left:auto;right:2vw;translate:0;background:#0e0906ad;border-radius:24px}
+@media(max-aspect-ratio:3/4){#arrival{--box:min(73vw,45vh);--mid:42%}}
+@media(max-height:500px){#arrival{--mid:36%;--box:47vh}#arrival .invite{gap:0}#arrival .quiet{bottom:1vh}}
+@media(prefers-reduced-motion:reduce){#arrival *{animation:none!important;transition:none!important}}

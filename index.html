@@ -10,6 +10,20 @@
 <link rel="stylesheet" href="attic/vista.css">
 <link rel="stylesheet" href="book.css">
 <link rel="stylesheet" href="props.css?v=vinyl1">
+<link rel="stylesheet" href="attic/arrival.css">
+<script>
+  try {
+    if (new URLSearchParams(location.search).get('intro') === '1' ||
+        (!localStorage.getItem('sumire.arrived') && !localStorage.getItem('sumire.records.last'))) {
+      document.documentElement.classList.add('arriving')
+      const art = document.createElement('link')
+      art.rel = 'preload'
+      art.as = 'image'
+      art.href = 'attic/gramophone.webp'
+      document.head.append(art)
+    }
+  } catch {}
+</script>
 </head><body>
 <noscript>此阁楼需要 JavaScript，或直接访问<a href="museum.html">旧站</a>。</noscript>
 <main id="home" aria-label="冬日阁楼">
@@ -32,5 +46,5 @@
 <div id="quick"><small>SUMiRE　 /　 冬日阁楼</small><div><button data-go="books">书架</button><button data-go="latest">最新一篇</button><button data-go="window">看雪</button><button data-go="music">留声机</button></div></div>
 <div id="toast" role="status"></div>
 </main>
-<script src="posts.js"></script><script src="records.js"></script><script src="music.js?v=vinyl1"></script><script src="attic/breeze.js"></script><script src="attic/vista.js"></script><script src="attic/scene.js"></script><script src="book.js"></script><script src="props.js?v=vinyl1"></script><script src="app.js?v=vinyl1"></script>
+<script src="posts.js"></script><script src="records.js"></script><script src="music.js?v=arrival"></script><script src="attic/breeze.js"></script><script src="attic/vista.js"></script><script src="attic/scene.js?v=arrival"></script><script src="book.js"></script><script src="props.js?v=arrival"></script><script src="attic/arrival.js"></script><script src="app.js?v=arrival"></script>
 </body></html>

@@ -172,11 +172,12 @@ function mountAttic(open, playing) {
   requestAnimationFrame(render)
   const hint=get('hint')
   if(matchMedia('(pointer:coarse)').matches)hint.textContent='轻触物件探索　·　双指缩放'
-  let interacted=false
-  for(const event of ['pointerdown','wheel','keydown'])document.addEventListener(event,()=>{
-    interacted=true;hint.classList.remove('show')
-  },{once:true,passive:true})
-  setTimeout(()=>{if(!interacted)hint.classList.add('show')},1300)
-  setTimeout(()=>hint.classList.remove('show'),6100)
-  return {reset:()=>aim(),reveal,zoomBy:n=>magnify(n,0,0),getSpotRect}
+  function showHint(){
+    const timer=setTimeout(()=>hint.classList.add('show'),1300)
+    const stop=()=>{clearTimeout(timer);hint.classList.remove('show')}
+    for(const event of ['pointerdown','wheel','keydown'])document.addEventListener(event,stop,{once:true,passive:true})
+    setTimeout(stop,6100)
+  }
+  if(!document.documentElement.classList.contains('arriving'))showHint()
+  return {reset:()=>aim(),reveal,zoomBy:n=>magnify(n,0,0),getSpotRect,showHint}
 }

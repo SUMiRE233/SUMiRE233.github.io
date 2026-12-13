@@ -197,9 +197,9 @@ function winterMusic(){
       set('auto',enabled?'yes':'no')
       if(enabled&&!this.playing()&&status!=='loading')return this.toggle()
     },
-    connect(fn){
+    connect(fn,allowResume=true){
       notify=fn
-      if(this.auto()&&get('paused')!=='yes'&&audio.volume>0&&!document.hidden)play(current)
+      if(allowResume&&this.auto()&&get('paused')!=='yes'&&audio.volume>0&&!document.hidden)play(current)
     }
   }
 }

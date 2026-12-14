@@ -99,6 +99,7 @@ function openPlace(key, originRect) {
     case 'guest':
     case 'desktop':
     case 'work':
+    case 'whispers':
     case 'menu': {
       closeOthers('props')
       const spotKey = key === 'guest' ? 'note' : key

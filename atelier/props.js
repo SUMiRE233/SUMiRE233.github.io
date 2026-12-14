@@ -1,6 +1,6 @@
 // Diegetic tactile room props for SUMiRE's winter attic (zero generic <dialog> drawers).
 (function () {
-  const PROP_KEYS = new Set(['music', 'note', 'guest', 'desktop', 'work', 'menu'])
+  const PROP_KEYS = new Set(['music', 'note', 'guest', 'desktop', 'work', 'whispers', 'menu'])
 
   const SPOT_SELECTORS = {
     music: '[aria-label="留声机"]',
@@ -8,6 +8,7 @@
     guest: '[aria-label="纸片"]',
     desktop: '[aria-label="打开电脑"]',
     work: '[aria-label="最近在做"]',
+    whispers: '[aria-label="墙上便签"]',
     menu: '#menu'
   }
 
@@ -17,7 +18,31 @@
     guest: { rx: '1.8deg', rz: '-0.4deg', tilt: 0 },
     desktop: { rx: '1.5deg', rz: '0deg', tilt: 1.2 },
     work: { rx: '2.5deg', rz: '1.3deg', tilt: 3.6 },
+    whispers: { rx: '2.5deg', rz: '-1deg', tilt: 3.2 },
     menu: { rx: '1.5deg', rz: '0.5deg', tilt: 2.4 }
+  }
+
+  const WHISPER_PAPERS = ['cream', 'violet', 'polaroid', 'kraft']
+
+  function escapeHTML(val) {
+    return String(val ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+  }
+
+  function formatWhisperText(raw) {
+    const safe = escapeHTML(raw).trim()
+    if (!safe) return ''
+    return safe
+      .split(/\n{2,}/)
+      .map(para => '<p>' + para.replace(/\n/g, '<br>') + '</p>')
+      .join('')
+  }
+
+  function pad2(n) {
+    return String(n).padStart(2, '0')
   }
 
   function prefersReducedMotion() {
@@ -57,6 +82,9 @@
     let discAngle = 0
     let discOmega = 0
     let currentOrigin = null
+    let whisperIndex = 0
+    let whisperBoard = false
+    let whisperTimer = null
 
     const TARGET_OMEGA = 200 // 33⅓ RPM
 
@@ -104,8 +132,8 @@
       mover.style.setProperty('--from-x', dx + 'px')
       mover.style.setProperty('--from-y', dy + 'px')
       mover.style.setProperty('--from-scale', key === 'menu' ? '0.42' : '0.32')
-      mover.style.setProperty('--from-rx', key === 'note' ? '22deg' : '12deg')
-      mover.style.setProperty('--from-rz', key === 'note' ? '-7deg' : '-2deg')
+      mover.style.setProperty('--from-rx', key === 'note' ? '22deg' : key === 'whispers' ? '16deg' : '12deg')
+      mover.style.setProperty('--from-rz', key === 'note' ? '-7deg' : key === 'whispers' ? '-4deg' : '-2deg')
       mover.style.setProperty('--rest-rx', pose.rx)
       mover.style.setProperty('--rest-rz', pose.rz)
       mover.style.setProperty('--tilt-x', '0deg')
@@ -519,6 +547,58 @@
     }
 
     function renderWork() {
+      const rawNow =
+        window.atticNotes && typeof window.atticNotes.now === 'object' && window.atticNotes.now
+          ? window.atticNotes.now
+          : null
+
+      const stamp = rawNow && rawNow.stamp ? String(rawNow.stamp) : 'WORK IN PROGRESS · 01'
+      const updated = rawNow && rawNow.updated ? String(rawNow.updated).trim() : ''
+      const title = rawNow && rawNow.title ? String(rawNow.title) : '给博客换间屋子'
+      const lead = rawNow
+        ? String(rawNow.lead ?? '').trim()
+        : '这间阁楼正在施工。先把旧文搬上书架，再让屋里多一些值得停下来的细节。'
+      const fallbackSecond = rawNow ? '' : '下一处想去的地方，是盛夏的海边车站。'
+      const items =
+        rawNow && Array.isArray(rawNow.items)
+          ? rawNow.items.filter(it => it && (it.tag || it.text))
+          : []
+      const linkLabel = rawNow ? String(rawNow.linkLabel ?? '').trim() : '去看看它从前的样子'
+      const linkGo = rawNow ? String(rawNow.linkGo ?? '').trim() : 'desktop'
+
+      const checklistHTML = items.length
+        ? '<ul class="luggage-list">' +
+          items
+            .map(it => {
+              const tag = String(it.tag ?? '').trim()
+              const text = String(it.text ?? '').trim()
+              const isWarm = /进行|doing|wip|now/i.test(tag)
+              return (
+                '<li class="luggage-item">' +
+                  (tag
+                    ? '<span class="luggage-item-tag' +
+                      (isWarm ? ' luggage-item-tag--warm' : '') +
+                      '">' +
+                      escapeHTML(tag) +
+                      '</span>'
+                    : '') +
+                  '<span class="luggage-item-text">' + escapeHTML(text) + '</span>' +
+                '</li>'
+              )
+            })
+            .join('') +
+          '</ul>'
+        : ''
+
+      const stubHTML =
+        linkLabel && linkGo
+          ? '<div class="luggage-stub">' +
+              '<button type="button" class="luggage-action" data-go="' + escapeHTML(linkGo) + '">' +
+                '<span>' + escapeHTML(linkLabel) + '</span><em>→</em>' +
+              '</button>' +
+            '</div>'
+          : ''
+
       mover.setAttribute('aria-label', '最近在做')
       mover.innerHTML =
         '<div class="luggage-wrap">' +
@@ -529,17 +609,294 @@
           '<div class="luggage-tag">' +
             '<div class="luggage-grommet" aria-hidden="true"></div>' +
             '<button type="button" class="prop-dismiss prop-dismiss--paper" data-dismiss="close" aria-label="放回">× 放回</button>' +
-            '<span class="luggage-stamp">WORK IN PROGRESS · 01</span>' +
-            '<h2 class="luggage-title">给博客换间屋子</h2>' +
-            '<p>这间阁楼正在施工。先把旧文搬上书架，再让屋里多一些值得停下来的细节。</p>' +
-            '<p>下一处想去的地方，是盛夏的海边车站。</p>' +
-            '<div class="luggage-stub">' +
-              '<button type="button" class="luggage-action" data-go="desktop">' +
-                '<span>去看看它从前的样子</span><em>→</em>' +
-              '</button>' +
+            '<div class="luggage-meta">' +
+              '<span class="luggage-stamp">' + escapeHTML(stamp) + '</span>' +
+              (updated ? '<time class="luggage-updated">' + escapeHTML(updated) + '</time>' : '') +
             '</div>' +
+            '<h2 class="luggage-title">' + escapeHTML(title) + '</h2>' +
+            (lead ? '<p class="luggage-lead">' + escapeHTML(lead) + '</p>' : '') +
+            (fallbackSecond ? '<p>' + escapeHTML(fallbackSecond) + '</p>' : '') +
+            checklistHTML +
+            stubHTML +
           '</div>' +
         '</div>'
+    }
+
+    // ========================================================================
+    // Hidden Wall Pinned Memo Deck — 隐身「碎碎念」卡片夹 (key === 'whispers')
+    // ========================================================================
+    function getWhispersList() {
+      const raw =
+        window.atticNotes && Array.isArray(window.atticNotes.whispers)
+          ? window.atticNotes.whispers
+          : []
+      return raw
+        .filter(
+          it =>
+            it &&
+            typeof it === 'object' &&
+            (String(it.text ?? '').trim() || String(it.mood ?? '').trim() || String(it.date ?? '').trim())
+        )
+        .map((it, i) => ({
+          date: String(it.date ?? '').trim(),
+          mood: String(it.mood ?? '').trim(),
+          paper: WHISPER_PAPERS.includes(it.paper)
+            ? it.paper
+            : WHISPER_PAPERS[i % WHISPER_PAPERS.length],
+          text: String(it.text ?? '')
+        }))
+    }
+
+    function pinClassForPaper(paper) {
+      if (paper === 'violet') return 'whisper-pin--washi'
+      if (paper === 'polaroid') return 'whisper-pin--pinhole'
+      if (paper === 'kraft') return 'whisper-pin--tack'
+      return 'whisper-pin--brass'
+    }
+
+    function buildWhisperSlipInner(item, idx, total, { inBoard = false } = {}) {
+      const dismissHTML = inBoard
+        ? ''
+        : '<button type="button" class="prop-dismiss prop-dismiss--paper" data-dismiss="close" aria-label="钉回墙上">× 钉回墙上</button>'
+
+      const polaroidFrameHTML =
+        item.paper === 'polaroid'
+          ? '<div class="whisper-polaroid-shot" aria-hidden="true">' +
+              '<span class="whisper-polaroid-stars"></span>' +
+              '<span class="whisper-polaroid-glow"></span>' +
+            '</div>'
+          : ''
+
+      const cueText = inBoard
+        ? '叠回细看 ↗'
+        : total > 1
+          ? '轻触纸面翻下一张 ↻'
+          : '书桌墙上的便签'
+
+      return (
+        '<span class="whisper-pin ' + pinClassForPaper(item.paper) + '" aria-hidden="true"></span>' +
+        dismissHTML +
+        polaroidFrameHTML +
+        '<div class="whisper-head">' +
+          (item.date ? '<time class="whisper-date">' + escapeHTML(item.date) + '</time>' : '<span class="whisper-date">WINTER ATTIC</span>') +
+          (item.mood ? '<span class="whisper-mood">' + escapeHTML(item.mood) + '</span>' : '') +
+        '</div>' +
+        '<div class="whisper-body">' + formatWhisperText(item.text) + '</div>' +
+        '<div class="whisper-foot">' +
+          '<span class="whisper-cue">' + cueText + '</span>' +
+          '<span class="whisper-count">' + pad2(idx + 1) + ' / ' + pad2(total) + '</span>' +
+        '</div>'
+      )
+    }
+
+    function buildDeckStackNodes(list, activeIdx, risingDir) {
+      const total = list.length
+      const peekCount = Math.min(3, Math.max(0, total - 1))
+      let html = ''
+      for (let d = peekCount; d >= 1; d--) {
+        const peekItem = list[(activeIdx + d) % total]
+        html +=
+          '<div class="whisper-slip whisper-slip--' +
+            peekItem.paper +
+            ' whisper-slip--peek whisper-slip--peek-' +
+            d +
+            '" aria-hidden="true">' +
+            '<span class="whisper-pin ' + pinClassForPaper(peekItem.paper) + '"></span>' +
+          '</div>'
+      }
+      const current = list[activeIdx]
+      const riseClass =
+        risingDir && !prefersReducedMotion()
+          ? risingDir > 0
+            ? ' is-rising-next'
+            : ' is-rising-prev'
+          : ''
+      html +=
+        '<article class="whisper-slip whisper-slip--' +
+          current.paper +
+          ' whisper-slip--active' +
+          riseClass +
+          (total > 1 ? ' is-riffleable' : '') +
+          '" data-whisper-active>' +
+          buildWhisperSlipInner(current, activeIdx, total, { inBoard: false }) +
+        '</article>'
+      return html
+    }
+
+    function paintWhispersView({ transitionMode = false } = {}) {
+      clearTimeout(whisperTimer)
+      whisperTimer = null
+
+      const list = getWhispersList()
+      mover.classList.toggle('prop-mover--board', Boolean(whisperBoard && list.length))
+
+      if (!list.length) {
+        mover.innerHTML =
+          '<div class="whispers-prop">' +
+            '<div class="whisper-stack">' +
+              '<article class="whisper-slip whisper-slip--cream whisper-slip--active whisper-slip--empty">' +
+                '<span class="whisper-pin whisper-pin--brass" aria-hidden="true"></span>' +
+                '<button type="button" class="prop-dismiss prop-dismiss--paper" data-dismiss="close" aria-label="钉回墙上">× 钉回墙上</button>' +
+                '<div class="whisper-head">' +
+                  '<span class="whisper-date">WALL MEMOS</span>' +
+                '</div>' +
+                '<div class="whisper-body"><p>墙上还空着，等风吹来新的字条。</p></div>' +
+              '</article>' +
+            '</div>' +
+          '</div>'
+        return
+      }
+
+      if (whisperIndex < 0 || whisperIndex >= list.length) whisperIndex = 0
+      const modeAnim = transitionMode && !prefersReducedMotion() ? ' is-mode-enter' : ''
+
+      if (whisperBoard) {
+        mover.innerHTML =
+          '<div class="whispers-prop is-board' + modeAnim + '">' +
+            '<div class="whispers-board">' +
+              '<button type="button" class="prop-dismiss prop-dismiss--paper" data-dismiss="close" aria-label="钉回墙上">× 钉回墙上</button>' +
+              '<div class="whispers-board-head">' +
+                '<div class="whispers-board-heading">' +
+                  '<div class="whispers-board-kicker">WALL PINBOARD &nbsp;·&nbsp; ' + pad2(list.length) + ' SLIPS</div>' +
+                  '<h2 class="whispers-board-title">书桌墙上的便签</h2>' +
+                '</div>' +
+                '<button type="button" class="whisper-btn whisper-btn--mode" data-whisper-mode>叠回一沓</button>' +
+              '</div>' +
+              '<div class="whispers-grid">' +
+                list
+                  .map(
+                    (item, i) =>
+                      '<article class="whisper-slip whisper-slip--' +
+                        item.paper +
+                        ' whisper-slip--pinned' +
+                        (i === whisperIndex ? ' is-selected' : '') +
+                        '" data-whisper-pick="' +
+                        i +
+                        '" tabindex="0" role="button" aria-label="查看第 ' +
+                        pad2(i + 1) +
+                        ' 张便签">' +
+                        buildWhisperSlipInner(item, i, list.length, { inBoard: true }) +
+                      '</article>'
+                  )
+                  .join('') +
+              '</div>' +
+            '</div>' +
+          '</div>'
+        return
+      }
+
+      const tabsHTML =
+        list.length > 1
+          ? '<div class="whisper-tabs" role="tablist" aria-label="便签索引">' +
+              list
+                .map(
+                  (it, i) =>
+                    '<button type="button" role="tab" class="whisper-tab whisper-tab--' +
+                      it.paper +
+                      (i === whisperIndex ? ' is-active' : '') +
+                      '" aria-selected="' +
+                      String(i === whisperIndex) +
+                      '" data-whisper-idx="' +
+                      i +
+                      '" aria-label="第 ' +
+                      pad2(i + 1) +
+                      ' 张便签' +
+                      (it.mood ? ' · ' + escapeHTML(it.mood) : '') +
+                      '">' +
+                      '<span>' + pad2(i + 1) + '</span>' +
+                    '</button>'
+                )
+                .join('') +
+            '</div>'
+          : ''
+
+      const controlsHTML =
+        '<div class="whisper-controls">' +
+          (list.length > 1
+            ? '<div class="whisper-nav">' +
+                '<button type="button" class="whisper-btn" data-whisper-step="-1" aria-label="上一张便签">← 上一张</button>' +
+                '<button type="button" class="whisper-btn" data-whisper-step="1" aria-label="下一张便签">下一张 ↻</button>' +
+              '</div>'
+            : '<span></span>') +
+          '<button type="button" class="whisper-btn whisper-btn--mode" data-whisper-mode>摊开全部</button>' +
+        '</div>'
+
+      mover.innerHTML =
+        '<div class="whispers-prop' + modeAnim + '">' +
+          '<div class="whisper-stack">' +
+            buildDeckStackNodes(list, whisperIndex, 0) +
+          '</div>' +
+          tabsHTML +
+          controlsHTML +
+        '</div>'
+    }
+
+    function goToWhisper(nextIdx, dirHint) {
+      const list = getWhispersList()
+      if (list.length <= 1) return
+      const target = ((nextIdx % list.length) + list.length) % list.length
+      if (target === whisperIndex) return
+
+      const dir = dirHint || (target > whisperIndex ? 1 : -1)
+      whisperIndex = target
+
+      if (whisperBoard) {
+        const cards = mover.querySelectorAll('[data-whisper-pick]')
+        cards.forEach((el, i) => el.classList.toggle('is-selected', i === whisperIndex))
+        const picked = cards[whisperIndex]
+        if (picked && typeof picked.scrollIntoView === 'function') {
+          picked.scrollIntoView({ block: 'nearest', behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
+        }
+        return
+      }
+
+      const stack = mover.querySelector('.whisper-stack')
+      if (!stack || prefersReducedMotion()) {
+        paintWhispersView()
+        return
+      }
+
+      clearTimeout(whisperTimer)
+      const prevActive = stack.querySelector('[data-whisper-active]')
+      let ghost = null
+      if (prevActive) {
+        ghost = prevActive.cloneNode(true)
+        ghost.removeAttribute('data-whisper-active')
+        ghost.setAttribute('aria-hidden', 'true')
+        ghost.classList.remove('whisper-slip--active', 'is-rising-next', 'is-rising-prev', 'is-riffleable')
+        ghost.classList.add('whisper-slip--outgoing', dir > 0 ? 'is-peel-next' : 'is-peel-prev')
+        const ghostDismiss = ghost.querySelector('[data-dismiss]')
+        if (ghostDismiss) ghostDismiss.removeAttribute('data-dismiss')
+      }
+
+      stack.innerHTML = buildDeckStackNodes(list, whisperIndex, dir)
+      if (ghost) {
+        stack.appendChild(ghost)
+        whisperTimer = setTimeout(() => {
+          if (ghost && ghost.parentNode) ghost.remove()
+          whisperTimer = null
+        }, 280)
+      }
+
+      mover.querySelectorAll('[data-whisper-idx]').forEach((tab, i) => {
+        const active = i === whisperIndex
+        tab.classList.toggle('is-active', active)
+        tab.setAttribute('aria-selected', String(active))
+      })
+    }
+
+    function stepWhisper(delta) {
+      const list = getWhispersList()
+      if (list.length <= 1) return
+      goToWhisper(whisperIndex + delta, delta >= 0 ? 1 : -1)
+    }
+
+    function renderWhispers() {
+      mover.setAttribute('aria-label', '墙上便签')
+      whisperBoard = false
+      const list = getWhispersList()
+      if (whisperIndex >= list.length) whisperIndex = 0
+      paintWhispersView()
     }
 
     function renderMenu() {
@@ -578,6 +935,7 @@
       guest: renderGuest,
       desktop: renderDesktop,
       work: renderWork,
+      whispers: renderWhispers,
       menu: renderMenu
     }
 
@@ -590,6 +948,7 @@
 
       clearTimeout(closeTimer)
       clearTimeout(armBreatheTimer)
+      clearTimeout(whisperTimer)
       stopTurntableLoop()
 
       const wasOpen = activeKey !== null && !closing
@@ -597,7 +956,7 @@
       closing = false
 
       applyOriginVars(key, originRect)
-      mover.classList.remove('prop-mover--music')
+      mover.classList.remove('prop-mover--music', 'prop-mover--board')
       render()
 
       stage.hidden = false
@@ -624,12 +983,15 @@
 
     function finishClose(notify) {
       clearTimeout(closeTimer)
+      clearTimeout(whisperTimer)
       closeTimer = null
+      whisperTimer = null
       closing = false
       activeKey = null
       stage.classList.remove('is-open', 'is-closing')
       stage.hidden = true
       stage.setAttribute('aria-hidden', 'true')
+      mover.classList.remove('prop-mover--music', 'prop-mover--board')
       mover.innerHTML = ''
       if (notify && typeof onClose === 'function') onClose()
     }
@@ -638,6 +1000,7 @@
       if (!activeKey || closing) return
       clearTimeout(closeTimer)
       clearTimeout(armBreatheTimer)
+      clearTimeout(whisperTimer)
       stopTurntableLoop()
 
       const prevKey = activeKey
@@ -682,6 +1045,52 @@
         } else if (PROP_KEYS.has(action)) {
           open(action)
         }
+        return
+      }
+
+      if (activeKey === 'whispers' && !closing) {
+        const modeBtn = e.target.closest('[data-whisper-mode]')
+        if (modeBtn) {
+          whisperBoard = !whisperBoard
+          paintWhispersView({ transitionMode: true })
+          return
+        }
+        const stepBtn = e.target.closest('[data-whisper-step]')
+        if (stepBtn) {
+          stepWhisper(Number(stepBtn.dataset.whisperStep) || 1)
+          return
+        }
+        const tabBtn = e.target.closest('[data-whisper-idx]')
+        if (tabBtn) {
+          goToWhisper(Number(tabBtn.dataset.whisperIdx) || 0)
+          return
+        }
+        const pickCard = e.target.closest('[data-whisper-pick]')
+        if (pickCard) {
+          const sel = window.getSelection && window.getSelection()
+          if (sel && String(sel).length > 0) return
+          whisperIndex = Number(pickCard.dataset.whisperPick) || 0
+          whisperBoard = false
+          paintWhispersView({ transitionMode: true })
+          return
+        }
+        const activeSlip = e.target.closest('[data-whisper-active]')
+        if (activeSlip && !e.target.closest('button, a')) {
+          const sel = window.getSelection && window.getSelection()
+          if (sel && String(sel).length > 0) return
+          stepWhisper(1)
+        }
+      }
+    })
+
+    mover.addEventListener('keydown', e => {
+      if (activeKey !== 'whispers' || closing) return
+      const pickCard = e.target.closest('[data-whisper-pick]')
+      if (pickCard && (e.key === 'Enter' || e.key === ' ')) {
+        e.preventDefault()
+        whisperIndex = Number(pickCard.dataset.whisperPick) || 0
+        whisperBoard = false
+        paintWhispersView({ transitionMode: true })
       }
     })
 
@@ -692,10 +1101,12 @@
       if (!pose || !pose.tilt) return
       const r = mover.getBoundingClientRect()
       if (!r.width || !r.height) return
+      const tiltScale = activeKey === 'whispers' && whisperBoard ? 0.42 : 1
+      const tilt = pose.tilt * tiltScale
       const nx = ((e.clientX - r.left) / r.width - 0.5) * 2
       const ny = ((e.clientY - r.top) / r.height - 0.5) * 2
-      mover.style.setProperty('--tilt-x', (-ny * pose.tilt).toFixed(2) + 'deg')
-      mover.style.setProperty('--tilt-y', (nx * pose.tilt).toFixed(2) + 'deg')
+      mover.style.setProperty('--tilt-x', (-ny * tilt).toFixed(2) + 'deg')
+      mover.style.setProperty('--tilt-y', (nx * tilt).toFixed(2) + 'deg')
     })
 
     mover.addEventListener('pointerleave', () => {
@@ -703,16 +1114,23 @@
       mover.style.setProperty('--tilt-y', '0deg')
     })
 
-    // Capture Escape while a prop is open so room zoom does not reset simultaneously
+    // Capture Escape (& ArrowLeft/ArrowRight for whispers) while a prop is open
     document.addEventListener(
       'keydown',
       e => {
-        if (e.key === 'Escape' && isOpen() && !e.ctrlKey && !e.metaKey && !e.altKey) {
-          const reader = document.getElementById('reader')
-          if (reader && reader.open) return
+        if (!isOpen() || e.ctrlKey || e.metaKey || e.altKey) return
+        const reader = document.getElementById('reader')
+        if (reader && reader.open) return
+        if (e.key === 'Escape') {
           e.preventDefault()
           e.stopPropagation()
           close()
+          return
+        }
+        if (activeKey === 'whispers' && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
+          e.preventDefault()
+          e.stopPropagation()
+          stepWhisper(e.key === 'ArrowRight' ? 1 : -1)
         }
       },
       true

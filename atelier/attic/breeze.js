@@ -106,6 +106,30 @@ function atticBreeze(c, room) {
     c.restore()
   }
 
+  // Lower-right corner of the clothespin memo above the laptop lifts slightly
+  // when the desk gust passes, giving a quiet physical cue without UI chrome.
+  function wallNote(t){
+    const dt=(t+2.4)%17
+    const lift=.82*pulse(dt-3.4,.62)+.55*pulse(dt-12.8,.84)
+    if(lift<.008)return
+    c.save()
+    const under=new Path2D('M773 380L792 383L793 365Z')
+    c.save();c.clip(under);c.fillStyle='#2a160c';c.fillRect(770,362,26,24);c.restore()
+    const dx=lift*4.2,dy=lift*6.8
+    const flap=new Path2D()
+    flap.moveTo(772,380)
+    flap.quadraticCurveTo(783,378,791-dx,382-dy)
+    flap.quadraticCurveTo(792-dx*.3,373-dy*.2,793,365)
+    flap.closePath()
+    c.shadowColor='#160b0599';c.shadowBlur=2+3*lift;c.shadowOffsetY=1+2.5*lift
+    const paper=c.createLinearGradient(774,366,792,382)
+    paper.addColorStop(0,'#ead2b5');paper.addColorStop(1,'#fff2dc')
+    c.fillStyle=paper;c.fill(flap);c.shadowColor='transparent'
+    c.globalAlpha=.55*lift
+    stroke(flap,'#fff4db',1.1)
+    c.restore()
+  }
+
   // A suspended knitted panel modelled as a chain of constant-length
   // links. The upper fold is fixed and the lower edge moves out of plane.
   function scarf(t){
@@ -212,6 +236,7 @@ function atticBreeze(c, room) {
     sparkle(t)
     scarf(t)
     foliage(t)
+    wallNote(t)
     corner(t)
     coffee(t)
   }

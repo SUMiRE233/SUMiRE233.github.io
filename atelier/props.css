@@ -2273,3 +2273,44 @@
   .sketch-actions {display:grid;grid-template-columns:1fr 1fr}
   .sketch-tabs {gap:5px}
 }
+/* Drawing tools sit on the paper, outside the printable area. */
+.paper-tools,.paper-sizes:not([hidden]) {
+  display:flex; align-items:center; gap:4px;
+}
+.paper-tools {margin:0 0 9px}
+.paper-tool {
+  display:grid; place-items:center; min-width:0; width:40px; height:38px;
+  color:#573d2b; border:1px solid transparent; border-radius:10px;
+  background:transparent; padding:0; cursor:pointer; touch-action:manipulation;
+  transition:background .15s,box-shadow .15s;
+}
+.paper-tool svg {width:23px;height:23px;pointer-events:none}
+.paper-tool:disabled {opacity:.32;cursor:default}
+.paper-tool:focus-visible {outline:2px solid #80538f}
+@media(hover:hover){.paper-tool:enabled:hover {background:#89573615}}
+.paper-tool[aria-pressed=true] {
+  border-color:#80538f66; background:#85549320; color:#5d386a;
+  box-shadow:inset 0 1px 3px #603c4020;
+}
+.paper-tools #undoInk {margin-left:auto}
+.paper-tools #erase:enabled {color:#91492f}
+#leaf[data-tool=type] {cursor:text}
+#leaf[data-tool=select] {cursor:grab}
+#leaf[data-tool=select]:active {cursor:grabbing}
+.paper-text {
+  position:absolute; z-index:2; width:55%; padding:2px 4px;
+  box-sizing:border-box; border:1px dashed #80538f; border-radius:4px;
+  color:#493325; background:#fff5de; line-height:1.3;
+  font-family:Georgia,"Kaiti SC",KaiTi,STKaiti,serif;
+  outline:none; user-select:text;
+}
+.sketch-sheet .sketch-actions {display:flex;justify-content:flex-end;margin-top:8px}
+.paper-sizes {margin-right:auto}
+.sketch-actions #save {flex:0 0 auto;width:auto;margin-left:0}
+.sketch-note {margin-bottom:5px}
+@media(max-width:540px){
+  .paper-tools {gap:0}
+  .paper-tool {height:41px;width:12.5%}
+  .paper-sizes .paper-tool {width:36px}
+  .paper-tool svg {width:21px;height:21px}
+}

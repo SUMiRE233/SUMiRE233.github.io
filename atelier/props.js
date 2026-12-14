@@ -15,7 +15,7 @@
   const REST_POSE = {
     music: { rx: '2deg', rz: '0deg', tilt: 1.4 },
     note: { rx: '4deg', rz: '-1.8deg', tilt: 4.5 },
-    guest: { rx: '1.8deg', rz: '-0.4deg', tilt: 0 },
+    guest: { rx: '0deg', rz: '0deg', tilt: 0 },
     desktop: { rx: '1.5deg', rz: '0deg', tilt: 1.2 },
     work: { rx: '2.5deg', rz: '1.3deg', tilt: 3.6 },
     whispers: { rx: '2.5deg', rz: '-1deg', tilt: 3.2 },
@@ -23,6 +23,23 @@
   }
 
   const WHISPER_PAPERS = ['cream', 'violet', 'polaroid', 'kraft']
+
+  const GUESTBOOK_API = 'https://attic-guestbook.sumire233.workers.dev/api/pages'
+  const SKETCH_LEGACY_KEY = 'attic.sketch'
+  const SKETCH_DRAFT_KEY = 'attic.sketch.v1'
+  const MAX_DRAFT_STROKES = 138
+  const MAX_DRAFT_POINTS = 2500 // 32 KiB request limit, including half-pixel coordinates
+  const MAX_DRAFT_STAMPS = 8
+  const STAMP_SPOTS = [
+    [568, 325],
+    [512, 338],
+    [576, 268],
+    [458, 334],
+    [530, 286],
+    [76, 332],
+    [130, 342],
+    [86, 276]
+  ]
 
   function escapeHTML(val) {
     return String(val ?? '')
@@ -43,6 +60,114 @@
 
   function pad2(n) {
     return String(n).padStart(2, '0')
+  }
+
+  function clampRoundHalf(val, max) {
+    const n = Number(val)
+    if (!Number.isFinite(n)) return 0
+    return Math.round(Math.max(0, Math.min(max, n)) * 2) / 2
+  }
+
+  function formatLeafDate(raw) {
+    if (!raw) return ''
+    const d = new Date(raw)
+    if (!Number.isNaN(d.getTime())) {
+      return (
+        d.getFullYear() +
+        '.' +
+        pad2(d.getMonth() + 1) +
+        '.' +
+        pad2(d.getDate()) +
+        ' ' +
+        pad2(d.getHours()) +
+        ':' +
+        pad2(d.getMinutes())
+      )
+    }
+    return String(raw).slice(0, 16).replace('T', ' ').replace(/-/g, '.')
+  }
+
+  function setupInkStyle(ctx) {
+    ctx.lineWidth = 3
+    ctx.lineCap = 'round'
+    ctx.lineJoin = 'round'
+    ctx.strokeStyle = '#4d3931'
+  }
+
+  function drawVioletStamp(ctx, x, y, scale = 1) {
+    ctx.save()
+    ctx.translate(x, y)
+    if (scale !== 1) ctx.scale(scale, scale)
+    ctx.fillStyle = '#785487'
+    for (let i = 0; i < 5; i++) {
+      ctx.rotate(Math.PI * 0.4)
+      ctx.beginPath()
+      ctx.ellipse(0, 20, 15, 21, 0, 0, 7)
+      ctx.fill()
+    }
+    ctx.fillStyle = '#f2c35a'
+    ctx.beginPath()
+    ctx.arc(0, 0, 8, 0, 7)
+    ctx.fill()
+    ctx.restore()
+  }
+
+  function drawFullStroke(ctx, stroke) {
+    if (!Array.isArray(stroke) || stroke.length < 2) return
+    const x0 = Number(stroke[0])
+    const y0 = Number(stroke[1])
+    if (!Number.isFinite(x0) || !Number.isFinite(y0)) return
+    ctx.beginPath()
+    ctx.moveTo(x0, y0)
+    if (stroke.length < 4) {
+      ctx.lineTo(x0 <= 639.5 ? x0 + 0.5 : x0 - 0.5, y0 <= 389.5 ? y0 + 0.5 : y0 - 0.5)
+    } else {
+      for (let i = 2; i + 1 < stroke.length; i += 2) {
+        ctx.lineTo(Number(stroke[i]), Number(stroke[i + 1]))
+      }
+    }
+    ctx.stroke()
+  }
+
+  function sanitizeDraftStrokes(raw) {
+    if (!Array.isArray(raw)) return { strokes: [], points: 0 }
+    const strokes = []
+    let points = 0
+    for (let i = 0; i < raw.length && strokes.length < MAX_DRAFT_STROKES; i++) {
+      const s = raw[i]
+      if (!Array.isArray(s) || s.length < 2) continue
+      const flat = []
+      const len = s.length - (s.length % 2)
+      for (let j = 0; j < len && points < MAX_DRAFT_POINTS; j += 2) {
+        const x = Number(s[j])
+        const y = Number(s[j + 1])
+        if (!Number.isFinite(x) || !Number.isFinite(y)) continue
+        flat.push(clampRoundHalf(x, 640), clampRoundHalf(y, 390))
+        points += 1
+      }
+      if (flat.length === 2 && points < MAX_DRAFT_POINTS) {
+        const dx = flat[0] <= 639.5 ? flat[0] + 0.5 : flat[0] - 0.5
+        const dy = flat[1] <= 389.5 ? flat[1] + 0.5 : flat[1] - 0.5
+        flat.push(dx, dy)
+        points += 1
+      }
+      if (flat.length >= 2) strokes.push(flat)
+    }
+    return { strokes, points }
+  }
+
+  function sanitizeDraftStamps(raw) {
+    if (!Array.isArray(raw)) return []
+    const stamps = []
+    for (let i = 0; i < raw.length && stamps.length < 12; i++) {
+      const st = raw[i]
+      if (!Array.isArray(st) || st.length < 2) continue
+      const x = Number(st[0])
+      const y = Number(st[1])
+      if (!Number.isFinite(x) || !Number.isFinite(y)) continue
+      stamps.push([clampRoundHalf(x, 640), clampRoundHalf(y, 390)])
+    }
+    return stamps
   }
 
   function prefersReducedMotion() {
@@ -85,6 +210,10 @@
     let whisperIndex = 0
     let whisperBoard = false
     let whisperTimer = null
+
+    let guestReplayRaf = null
+    let guestKeyStep = null
+    let releaseGuest = null
 
     const TARGET_OMEGA = 200 // 33⅓ RPM
 
@@ -150,6 +279,166 @@
         rafId = null
       }
       lastTick = 0
+    }
+
+    function cancelGuestReplay() {
+      if (guestReplayRaf) {
+        cancelAnimationFrame(guestReplayRaf)
+        guestReplayRaf = null
+      }
+    }
+
+    function stopGuestWork() {
+      cancelGuestReplay()
+      guestKeyStep = null
+      releaseGuest?.()
+      releaseGuest = null
+    }
+
+    function replayLeaf(canvas, page) {
+      cancelGuestReplay()
+      if (!canvas) return
+      const ctx = canvas.getContext('2d')
+      ctx.clearRect(0, 0, 640, 390)
+      setupInkStyle(ctx)
+
+      const rawStrokes = Array.isArray(page && page.strokes) ? page.strokes : []
+      const normStrokes = []
+      const strokeSegs = []
+      let totalSegs = 0
+
+      for (let i = 0; i < rawStrokes.length; i++) {
+        const s = rawStrokes[i]
+        if (!Array.isArray(s) || s.length < 2) continue
+        const clean = []
+        const len = s.length - (s.length % 2)
+        for (let j = 0; j < len; j += 2) {
+          const x = Number(s[j])
+          const y = Number(s[j + 1])
+          if (Number.isFinite(x) && Number.isFinite(y)) clean.push(x, y)
+        }
+        if (clean.length === 2) {
+          clean.push(
+            clean[0] <= 639.5 ? clean[0] + 0.5 : clean[0] - 0.5,
+            clean[1] <= 389.5 ? clean[1] + 0.5 : clean[1] - 0.5
+          )
+        }
+        if (clean.length >= 4) {
+          const segs = Math.floor(clean.length / 2) - 1
+          normStrokes.push(clean)
+          strokeSegs.push(segs)
+          totalSegs += segs
+        }
+      }
+
+      const rawStamps = Array.isArray(page && page.stamps) ? page.stamps : []
+      const normStamps = []
+      for (let i = 0; i < rawStamps.length; i++) {
+        const st = rawStamps[i]
+        if (!Array.isArray(st) || st.length < 2) continue
+        const x = Number(st[0])
+        const y = Number(st[1])
+        if (Number.isFinite(x) && Number.isFinite(y)) normStamps.push([x, y])
+      }
+
+      function paintFinal() {
+        ctx.clearRect(0, 0, 640, 390)
+        setupInkStyle(ctx)
+        for (let i = 0; i < normStrokes.length; i++) {
+          drawFullStroke(ctx, normStrokes[i])
+        }
+        for (let i = 0; i < normStamps.length; i++) {
+          drawVioletStamp(ctx, normStamps[i][0], normStamps[i][1], 1)
+        }
+      }
+
+      if (prefersReducedMotion() || (totalSegs === 0 && normStamps.length === 0)) {
+        paintFinal()
+        return
+      }
+
+      const hasInk = totalSegs > 0
+      const hasStamps = normStamps.length > 0
+      const inkDuration = hasInk ? Math.min(4200, 480 + totalSegs * 5) : 0
+      const stampStart = inkDuration + 20
+      const stampPopDur = 150
+      const stampGap = normStamps.length > 1 ? Math.min(36, 110 / (normStamps.length - 1)) : 0
+      const totalDuration = hasStamps
+        ? Math.max(inkDuration, stampStart + stampGap * (normStamps.length - 1) + stampPopDur)
+        : inkDuration
+
+      let startAt = 0
+
+      function step(now) {
+        if (!canvas.isConnected || activeKey !== 'guest' || closing) {
+          guestReplayRaf = null
+          return
+        }
+        if (!startAt) startAt = now
+        const elapsed = now - startAt
+        if (elapsed >= totalDuration) {
+          guestReplayRaf = null
+          paintFinal()
+          return
+        }
+
+        ctx.clearRect(0, 0, 640, 390)
+        setupInkStyle(ctx)
+
+        if (hasInk) {
+          const rawInk = Math.max(0, Math.min(1, elapsed / inkDuration))
+          const easedInk = 1 - Math.pow(1 - rawInk, 1.45)
+          let remSegs = easedInk * totalSegs
+
+          for (let i = 0; i < normStrokes.length; i++) {
+            if (remSegs <= 0) break
+            const s = normStrokes[i]
+            const segCount = strokeSegs[i]
+            if (remSegs >= segCount) {
+              drawFullStroke(ctx, s)
+              remSegs -= segCount
+            } else {
+              const fullCount = Math.floor(remSegs)
+              const frac = remSegs - fullCount
+              ctx.beginPath()
+              ctx.moveTo(s[0], s[1])
+              for (let k = 1; k <= fullCount; k++) {
+                ctx.lineTo(s[k * 2], s[k * 2 + 1])
+              }
+              if (frac > 0.001) {
+                const ax = s[fullCount * 2]
+                const ay = s[fullCount * 2 + 1]
+                const bx = s[(fullCount + 1) * 2]
+                const by = s[(fullCount + 1) * 2 + 1]
+                ctx.lineTo(ax + (bx - ax) * frac, ay + (by - ay) * frac)
+              }
+              ctx.stroke()
+              remSegs = 0
+              break
+            }
+          }
+        }
+
+        if (hasStamps) {
+          for (let i = 0; i < normStamps.length; i++) {
+            const localT = (elapsed - (stampStart + i * stampGap)) / stampPopDur
+            if (localT <= 0) continue
+            if (localT >= 1) {
+              drawVioletStamp(ctx, normStamps[i][0], normStamps[i][1], 1)
+            } else {
+              const sc =
+                localT < 0.65
+                  ? 0.35 + (localT / 0.65) * 0.75
+                  : 1.1 - ((localT - 0.65) / 0.35) * 0.1
+              drawVioletStamp(ctx, normStamps[i][0], normStamps[i][1], sc)
+            }
+          }
+        }
+
+        guestReplayRaf = requestAnimationFrame(step)
+      }
+
+      guestReplayRaf = requestAnimationFrame(step)
     }
 
     function stepTurntable(now) {
@@ -418,81 +707,447 @@
           '<div class="sketch-sheet">' +
             '<button type="button" class="prop-dismiss prop-dismiss--paper" data-dismiss="close" aria-label="合上留言簿">× 合上</button>' +
             '<div class="sketch-head">' +
-              '<div>' +
-                '<div class="sketch-kicker">GUEST BOOK &nbsp;·&nbsp; 本机留存</div>' +
+              '<div class="sketch-heading">' +
+                '<div class="sketch-kicker">GUEST BOOK &nbsp;·&nbsp; 阁楼旅人册</div>' +
                 '<h2 class="sketch-title">旅人留言簿</h2>' +
               '</div>' +
+              '<div class="sketch-tabs" role="tablist" aria-label="留言簿视角">' +
+                '<button type="button" role="tab" class="sketch-tab is-active" aria-selected="true" data-sketch-tab="write">✎ 留下一页</button>' +
+                '<button type="button" role="tab" class="sketch-tab" aria-selected="false" data-sketch-tab="browse">翻看留言</button>' +
+              '</div>' +
             '</div>' +
-            '<p class="sketch-note">用笔或手指留下一笔。只保存在此浏览器，不会对外发送。</p>' +
-            '<div class="sketch-canvas-wrap">' +
-              '<canvas width="640" height="390" id="leaf"></canvas>' +
-              '<div class="sketch-stamp-fx" aria-hidden="true"></div>' +
+            '<div class="sketch-pane" data-sketch-pane="write">' +
+              '<p class="sketch-note">随手画一笔，或留句话。草稿只存本机，公开装订后所有访客都能看到。</p>' +
+              '<div class="sketch-canvas-wrap">' +
+                '<canvas width="640" height="390" id="leaf" aria-label="手写画布"></canvas>' +
+                '<div class="sketch-stamp-fx" aria-hidden="true"></div>' +
+              '</div>' +
+              '<div class="sketch-margins">' +
+                '<input type="text" class="sketch-input sketch-input--author" maxlength="24" placeholder="落款（选填）" aria-label="落款">' +
+                '<input type="text" class="sketch-input sketch-input--note" maxlength="80" placeholder="写给下一位旅人的话（选填）" aria-label="页边附言">' +
+              '</div>' +
+              '<div class="sketch-actions">' +
+                '<button type="button" class="sketch-btn" id="wipe">重画</button>' +
+                '<button type="button" class="sketch-btn" id="undoInk">撤笔</button>' +
+                '<button type="button" class="sketch-btn sketch-btn--violet" id="stamp">盖一朵堇花</button>' +
+                '<button type="button" class="sketch-btn sketch-btn--save" id="save">公开装订</button>' +
+              '</div>' +
+              '<p id="saved" role="status"></p>' +
             '</div>' +
-            '<div class="sketch-actions">' +
-              '<button type="button" class="sketch-btn" id="wipe">重画</button>' +
-              '<button type="button" class="sketch-btn sketch-btn--violet" id="stamp">盖一朵堇花</button>' +
-              '<button type="button" class="sketch-btn sketch-btn--save" id="save">保存这一页</button>' +
+            '<div class="sketch-pane" data-sketch-pane="browse" hidden>' +
+              '<div class="sketch-browse-empty" hidden>' +
+                '<p class="sketch-empty-msg" role="status"></p>' +
+                '<div class="sketch-empty-actions">' +
+                  '<button type="button" class="sketch-btn" data-sketch-retry hidden>重新翻阅</button>' +
+                  '<button type="button" class="sketch-btn sketch-btn--save" data-sketch-tab="write">✎ 我也留一页</button>' +
+                '</div>' +
+              '</div>' +
+              '<div class="sketch-browse-stage" hidden>' +
+                '<div class="sketch-leaf-meta">' +
+                  '<div class="sketch-leaf-stamp">' +
+                    '<span class="sketch-leaf-no"></span>' +
+                    '<span class="sketch-leaf-seq"></span>' +
+                    '<time class="sketch-leaf-date"></time>' +
+                  '</div>' +
+                  '<span class="sketch-leaf-author"></span>' +
+                '</div>' +
+                '<div class="sketch-canvas-wrap sketch-canvas-wrap--browse">' +
+                  '<canvas width="640" height="390" class="sketch-browse-canvas" aria-label="旅人留页笔迹"></canvas>' +
+                '</div>' +
+                '<p class="sketch-leaf-note" hidden></p>' +
+                '<p class="sketch-fetch-status" role="status"></p>' +
+                '<div class="sketch-browse-bar">' +
+                  '<div class="sketch-pager">' +
+                    '<button type="button" class="sketch-btn sketch-btn--compact" data-sketch-turn="-1">← 上一页</button>' +
+                    '<span class="sketch-page-ind" aria-live="polite"></span>' +
+                    '<button type="button" class="sketch-btn sketch-btn--compact" data-sketch-turn="1">下一页 →</button>' +
+                  '</div>' +
+                  '<div class="sketch-browse-tools">' +
+                    '<button type="button" class="sketch-btn sketch-btn--ink" data-sketch-replay>落墨回放 ↻</button>' +
+                    '<button type="button" class="sketch-btn sketch-btn--save" data-sketch-tab="write">✎ 我也留一页</button>' +
+                  '</div>' +
+                '</div>' +
+              '</div>' +
             '</div>' +
-            '<p id="saved" role="status"></p>' +
           '</div>' +
         '</div>'
 
-      const leaf = mover.querySelector('#leaf')
       const sheet = mover.querySelector('.sketch-sheet')
-      const stampFx = mover.querySelector('.sketch-stamp-fx')
-      const saved = mover.querySelector('#saved')
-      const c = leaf.getContext('2d')
-      const img = new Image()
+      const writeTabBtn = sheet.querySelector('[data-sketch-tab="write"]')
+      const browseTabBtn = sheet.querySelector('[data-sketch-tab="browse"]')
+      const writePane = sheet.querySelector('[data-sketch-pane="write"]')
+      const browsePane = sheet.querySelector('[data-sketch-pane="browse"]')
 
+      const leaf = sheet.querySelector('#leaf')
+      const stampFx = sheet.querySelector('.sketch-stamp-fx')
+      const authorInput = sheet.querySelector('.sketch-input--author')
+      const noteInput = sheet.querySelector('.sketch-input--note')
+      const wipeBtn = sheet.querySelector('#wipe')
+      const undoBtn = sheet.querySelector('#undoInk')
+      const stampBtn = sheet.querySelector('#stamp')
+      const saveBtn = sheet.querySelector('#save')
+      const saved = sheet.querySelector('#saved')
+      const c = leaf.getContext('2d')
+
+      const browseEmpty = sheet.querySelector('.sketch-browse-empty')
+      const browseEmptyMsg = sheet.querySelector('.sketch-empty-msg')
+      const browseRetryBtn = sheet.querySelector('[data-sketch-retry]')
+      const browseStage = sheet.querySelector('.sketch-browse-stage')
+      const browseCanvas = sheet.querySelector('.sketch-browse-canvas')
+      const leafNoEl = sheet.querySelector('.sketch-leaf-no')
+      const leafSeqEl = sheet.querySelector('.sketch-leaf-seq')
+      const leafDateEl = sheet.querySelector('.sketch-leaf-date')
+      const leafAuthorEl = sheet.querySelector('.sketch-leaf-author')
+      const leafNoteEl = sheet.querySelector('.sketch-leaf-note')
+      const prevBtn = sheet.querySelector('[data-sketch-turn="-1"]')
+      const nextBtn = sheet.querySelector('[data-sketch-turn="1"]')
+      const pageIndEl = sheet.querySelector('[data-sketch-page-ind], .sketch-page-ind')
+      const replayBtn = sheet.querySelector('[data-sketch-replay]')
+
+      let mode = 'write'
+      let browseIdx = 0
+      let remotePages = [], remoteTotal = null, remoteNextCursor = null
+      let loading = false, remoteError = false, disposed = false
+      let getCtrl = null, postCtrl = null
+      const fetchStatus = sheet.querySelector('.sketch-fetch-status')
+      releaseGuest = () => {
+        disposed = true
+        getCtrl?.abort()
+        postCtrl?.abort()
+      }
+
+      let draftStrokes = []
+      let draftStamps = []
+      let totalDraftPoints = 0
+      let hasLegacyRaster = false
+      let legacyImg = null
+      let legacyLoaded = false
+      let lastUploadedSig = ''
+      let lastUploadedSeq = null
+
+      function redrawWriteCanvas() {
+        c.clearRect(0, 0, 640, 390)
+        if (hasLegacyRaster && legacyLoaded && legacyImg) {
+          c.drawImage(legacyImg, 0, 0, 640, 390)
+        }
+        setupInkStyle(c)
+        for (let i = 0; i < draftStrokes.length; i++) {
+          drawFullStroke(c, draftStrokes[i])
+        }
+        for (let i = 0; i < draftStamps.length; i++) {
+          drawVioletStamp(c, draftStamps[i][0], draftStamps[i][1], 1)
+        }
+      }
+
+      // Restore vector draft (attic.sketch.v1) synchronously or legacy dataURL (attic.sketch)
+      let hadV1 = false
+      let legacyUrl = null
       try {
-        img.onload = () => c.drawImage(img, 0, 0)
-        const url = localStorage.getItem('attic.sketch')
-        if (url) img.src = url
+        const rawV1 = localStorage.getItem(SKETCH_DRAFT_KEY)
+        if (rawV1) {
+          const parsed = JSON.parse(rawV1)
+          if (parsed && typeof parsed === 'object') {
+            hadV1 = true
+            const cleanStrokes = sanitizeDraftStrokes(parsed.strokes)
+            draftStrokes = cleanStrokes.strokes
+            totalDraftPoints = cleanStrokes.points
+            draftStamps = sanitizeDraftStamps(parsed.stamps)
+            if (typeof parsed.author === 'string') authorInput.value = parsed.author.slice(0, 24)
+            if (typeof parsed.note === 'string') noteInput.value = parsed.note.slice(0, 80)
+            hasLegacyRaster = Boolean(parsed.hasLegacy)
+            if (Number.isSafeInteger(parsed.published)) {
+              lastUploadedSeq = parsed.published
+              lastUploadedSig = signature()
+              renderBoundStatus(lastUploadedSeq)
+            }
+          }
+        }
       } catch {}
 
-      c.lineWidth = 3
-      c.lineCap = 'round'
-      c.lineJoin = 'round'
-      c.strokeStyle = '#4d3931'
+      try {
+        legacyUrl = localStorage.getItem(SKETCH_LEGACY_KEY)
+        if (!hadV1 && legacyUrl) {
+          hasLegacyRaster = true
+        }
+      } catch {}
 
+      redrawWriteCanvas()
+
+      if (hasLegacyRaster && !legacyUrl) hasLegacyRaster = false
+      if (hasLegacyRaster && legacyUrl) {
+        saveBtn.disabled = true
+        saved.textContent = '这是旧版的本机画稿，仅供自己查看。重画后可以公开新的一页。'
+        try {
+          legacyImg = new Image()
+          legacyImg.onload = () => {
+            if (!hasLegacyRaster || !leaf.isConnected) return
+            legacyLoaded = true
+            redrawWriteCanvas()
+          }
+          legacyImg.src = legacyUrl
+        } catch {}
+      }
+
+      setupInkStyle(c)
+
+      function updateBrowseTabBadge() {
+        const count =
+          typeof remoteTotal === 'number'
+            ? Math.max(remoteTotal, remotePages.length)
+            : remotePages.length
+        browseTabBtn.textContent = count > 0 ? '翻看留言 · ' + count : '翻看留言'
+      }
+
+      function syncBrowseUI({ replay = false } = {}) {
+        if (!sheet.isConnected) return
+        updateBrowseTabBadge()
+        if (mode !== 'browse') return
+
+        if (remotePages.length === 0) {
+          cancelGuestReplay()
+          browseStage.hidden = true
+          browseEmpty.hidden = false
+          if (loading) {
+            browseEmptyMsg.textContent = '正在翻开阁楼的旧纸页…'
+            browseRetryBtn.hidden = true
+          } else if (remoteError) {
+            browseEmptyMsg.textContent = '暂时没能翻开留言簿，请稍后重试。'
+            browseRetryBtn.hidden = false
+          } else {
+            browseEmptyMsg.textContent = '纸页还是空的。愿意留下第一笔吗？'
+            browseRetryBtn.hidden = true
+          }
+          return
+        }
+
+        if (browseIdx < 0) browseIdx = 0
+        if (browseIdx >= remotePages.length) browseIdx = remotePages.length - 1
+
+        browseEmpty.hidden = true
+        browseStage.hidden = false
+
+        const page = remotePages[browseIdx]
+        const seqStr = pad2(page.seq)
+        leafNoEl.textContent = 'LEAF No. ' + seqStr
+        leafSeqEl.textContent = '✽'
+        leafDateEl.textContent = formatLeafDate(page.createdAt)
+        const authorName = String(page.author || '').trim() || '匿名的旅人'
+        leafAuthorEl.textContent = '— ' + authorName
+
+        const noteText = String(page.note || '').trim()
+        if (noteText) {
+          leafNoteEl.textContent = noteText
+          leafNoteEl.hidden = false
+        } else {
+          leafNoteEl.textContent = ''
+          leafNoteEl.hidden = true
+        }
+
+        const totalCount = Math.max(
+          remotePages.length,
+          typeof remoteTotal === 'number' ? remoteTotal : remotePages.length
+        )
+        pageIndEl.textContent = '第 ' + (browseIdx + 1) + ' / ' + totalCount + ' 页'
+
+        prevBtn.disabled = browseIdx <= 0
+        const boundary = browseIdx === remotePages.length - 1
+        nextBtn.disabled = boundary && (!remoteNextCursor || loading)
+        nextBtn.textContent = boundary && remoteError && remoteNextCursor ? '重试 →' : '下一页 →'
+        fetchStatus.textContent = boundary && loading ? '正在取下一叠纸…' :
+          boundary && remoteError && remoteNextCursor ? '取页失败，点击重试。' : ''
+        replayBtn.hidden = !page.strokes?.length && !page.stamps?.length
+        browseStage.classList.toggle('text-only', replayBtn.hidden)
+        if (replay) replayLeaf(browseCanvas, page)
+      }
+
+      // Only fetch more pages after an explicit page turn. A failed cursor
+      // remains available for retry, with the current page still readable.
+      async function fetchRemotePages({ reset = false, cursor = null } = {}) {
+        if (loading || disposed || (!reset && !cursor)) return
+        loading = true
+        remoteError = false
+        const from = browseIdx
+        const ctrl = getCtrl = new AbortController()
+        const timer = setTimeout(() => ctrl.abort(), 8000)
+        syncBrowseUI()
+        try {
+          const url = new URL(GUESTBOOK_API)
+          url.searchParams.set('limit', 25)
+          if (cursor) url.searchParams.set('cursor', cursor)
+          const res = await fetch(url, {signal:ctrl.signal})
+          const data = await res.json()
+          if (!res.ok || !data.ok || !Array.isArray(data.pages)) throw Error('unavailable')
+          if (disposed || getCtrl !== ctrl) return
+          const oldCount = remotePages.length
+          const seen = new Set(remotePages.map(p => p.seq))
+          const incoming = data.pages.filter(p => Number.isSafeInteger(p.seq) && !seen.has(p.seq))
+          remotePages.push(...incoming)
+          remoteTotal = Math.max(Number(data.total) || 0, remotePages.length)
+          remoteNextCursor = remotePages.length < remoteTotal && data.nextCursor !== cursor
+            ? data.nextCursor || null : null
+          if (!reset && mode === 'browse' && from === browseIdx && incoming.length) browseIdx = oldCount
+        } catch {
+          if (getCtrl === ctrl) remoteError = true
+        } finally {
+          clearTimeout(timer)
+          if (!disposed && getCtrl === ctrl) {
+            getCtrl = null
+            loading = false
+            syncBrowseUI({replay: !remoteError})
+          }
+        }
+      }
+
+      function switchMode(nextMode, targetIdx) {
+        if (nextMode !== 'write' && nextMode !== 'browse') return
+        mode = nextMode
+        const isWrite = mode === 'write'
+
+        writeTabBtn.classList.toggle('is-active', isWrite)
+        writeTabBtn.setAttribute('aria-selected', String(isWrite))
+        browseTabBtn.classList.toggle('is-active', !isWrite)
+        browseTabBtn.setAttribute('aria-selected', String(!isWrite))
+
+        writePane.hidden = !isWrite
+        browsePane.hidden = isWrite
+
+        if (isWrite) {
+          cancelGuestReplay()
+        } else {
+          if (typeof targetIdx === 'number') browseIdx = targetIdx
+          syncBrowseUI({ replay: true })
+        }
+      }
+
+      function turnBrowsePage(delta) {
+        if (mode !== 'browse' || remotePages.length === 0) return
+        const next = browseIdx + delta
+        if (next < 0) return
+        if (next < remotePages.length) {
+          browseIdx = next
+          syncBrowseUI({ replay: true })
+          return
+        }
+        if (delta > 0 && remoteNextCursor !== null) {
+          fetchRemotePages({ cursor: remoteNextCursor })
+        }
+      }
+
+      guestKeyStep = delta => {
+        if (mode === 'browse') {
+          turnBrowsePage(delta)
+          return true
+        }
+        return false
+      }
+
+      // Pointer drawing & vector stroke recording on #leaf
       function point(e) {
         const r = leaf.getBoundingClientRect()
         return [
-          (e.clientX - r.left) * (640 / Math.max(1, r.width)),
-          (e.clientY - r.top) * (390 / Math.max(1, r.height))
+          clampRoundHalf((e.clientX - r.left) * (640 / Math.max(1, r.width)), 640),
+          clampRoundHalf((e.clientY - r.top) * (390 / Math.max(1, r.height)), 390)
         ]
       }
 
+      let activePointerId = null
+      let currentStroke = null
+      let lastDrawX = 0
+      let lastDrawY = 0
+
       leaf.onpointerdown = e => {
+        if (e.button !== 0 || activePointerId !== null || postCtrl || hasLegacyRaster) return
+        if (draftStrokes.length >= MAX_DRAFT_STROKES || totalDraftPoints+2 > MAX_DRAFT_POINTS) {
+          saved.textContent = '纸面已满，可以装订或重画。'
+          return
+        }
         leaf.setPointerCapture(e.pointerId)
-        c.beginPath()
-        c.moveTo(...point(e))
+        activePointerId = e.pointerId
+        const [x,y] = point(e)
+        currentStroke = [x,y]
+        totalDraftPoints++
+        lastDrawX=x
+        lastDrawY=y
+        setupInkStyle(c)
       }
 
       leaf.onpointermove = e => {
-        if (leaf.hasPointerCapture(e.pointerId)) {
-          c.lineTo(...point(e))
-          c.stroke()
+        if (activePointerId !== e.pointerId || !currentStroke) return
+        const [x,y] = point(e)
+        if (Math.hypot(x-lastDrawX,y-lastDrawY)<1.8) return
+        if (totalDraftPoints >= MAX_DRAFT_POINTS) {
+          saved.textContent = '纸面已满，可以装订或重画。'
+          return
         }
+        c.beginPath()
+        c.moveTo(lastDrawX,lastDrawY)
+        c.lineTo(x,y)
+        c.stroke()
+        currentStroke.push(x,y)
+        totalDraftPoints++
+        lastDrawX=x
+        lastDrawY=y
       }
 
-      mover.querySelector('#stamp').onclick = () => {
-        c.save()
-        c.translate(568, 325)
-        c.fillStyle = '#785487'
-        for (let i = 0; i < 5; i++) {
-          c.rotate(Math.PI * 0.4)
+      function finishStroke(e) {
+        if (activePointerId !== e.pointerId) return
+        try {
+          if (leaf.hasPointerCapture(e.pointerId)) {
+            leaf.releasePointerCapture(e.pointerId)
+          }
+        } catch {}
+        activePointerId = null
+        if (!currentStroke) return
+
+        if (currentStroke.length === 2) {
+          const x = currentStroke[0]
+          const y = currentStroke[1]
+          const dx = x <= 639.5 ? x + 0.5 : x - 0.5
+          const dy = y <= 389.5 ? y + 0.5 : y - 0.5
+          currentStroke.push(dx, dy)
+          totalDraftPoints += 1
+          setupInkStyle(c)
           c.beginPath()
-          c.ellipse(0, 20, 15, 21, 0, 0, 7)
-          c.fill()
+          c.moveTo(x, y)
+          c.lineTo(dx, dy)
+          c.stroke()
         }
-        c.fillStyle = '#f2c35a'
-        c.beginPath()
-        c.arc(0, 0, 8, 0, 7)
-        c.fill()
-        c.restore()
+
+        draftStrokes.push(currentStroke)
+        currentStroke = null
+        saveDraft()
+      }
+
+      leaf.onlostpointercapture = finishStroke
+      leaf.onpointerup = finishStroke
+      leaf.onpointercancel = finishStroke
+
+      stampBtn.onclick = () => {
+        if (hasLegacyRaster || activePointerId !== null) return
+        if (draftStamps.length >= MAX_DRAFT_STAMPS) {
+          saved.textContent = '这一页已经盖满八朵堇花啦。'
+          return
+        }
+
+        let chosen = STAMP_SPOTS[0]
+        for (let i = 0; i < STAMP_SPOTS.length; i++) {
+          const candidate = STAMP_SPOTS[i]
+          const occupied = draftStamps.some(
+            st => Math.hypot(st[0] - candidate[0], st[1] - candidate[1]) < 16
+          )
+          if (!occupied) {
+            chosen = candidate
+            break
+          }
+        }
+
+        draftStamps.push([chosen[0], chosen[1]])
+        drawVioletStamp(c, chosen[0], chosen[1], 1)
+        saveDraft()
 
         if (!prefersReducedMotion()) {
+          stampFx.style.left = ((chosen[0] / 640) * 100).toFixed(2) + '%'
+          stampFx.style.top = ((chosen[1] / 390) * 100).toFixed(2) + '%'
           sheet.classList.add('is-stamping')
           setTimeout(() => sheet.classList.remove('is-stamping'), 170)
           stampFx.classList.remove('is-active')
@@ -501,19 +1156,153 @@
         }
       }
 
-      mover.querySelector('#wipe').onclick = () => {
+      wipeBtn.onclick = () => {
+        if (activePointerId !== null) return
+        if (hasLegacyRaster && !window.confirm('将另起一页。原来的画稿仍保留在本机，继续吗？')) return
+        saveBtn.disabled = false
+        stampBtn.disabled = false
+        authorInput.disabled = noteInput.disabled = false
         c.clearRect(0, 0, 640, 390)
-        saved.textContent = '保存后覆盖旧画。'
+        draftStrokes = []
+        draftStamps = []
+        totalDraftPoints = 0
+        currentStroke = null
+        activePointerId = null
+        hasLegacyRaster = false
+        legacyImg = null
+        legacyLoaded = false
+        saveDraft()
       }
 
-      mover.querySelector('#save').onclick = () => {
+      undoBtn.onclick = () => {
+        if (activePointerId !== null || !draftStrokes.length) return
+        totalDraftPoints -= draftStrokes.pop().length / 2
+        redrawWriteCanvas()
+        saveDraft()
+      }
+
+      function renderBoundStatus(seq) {
+        saved.innerHTML =
+          '已装订进阁楼 · 第 ' +
+          escapeHTML(pad2(seq)) +
+          ' 页 <button type="button" class="sketch-saved-link" data-sketch-peek="'+Number(seq)+'">翻看留言 →</button>' +
+          ' <button type="button" class="sketch-saved-link" data-sketch-new>另起一页</button>'
+      }
+
+      function payload() {
+        return {author:authorInput.value.trim(), note:noteInput.value.trim(),
+          strokes:draftStrokes, stamps:draftStamps}
+      }
+
+      function signature() { return JSON.stringify(payload()) }
+
+      function saveDraft() {
+        undoBtn.disabled = !draftStrokes.length
+        const published = lastUploadedSig === signature() ? lastUploadedSeq : null
         try {
-          localStorage.setItem('attic.sketch', leaf.toDataURL())
-          saved.textContent = '已保存在本机。'
+          localStorage.setItem(SKETCH_DRAFT_KEY, JSON.stringify({...payload(),published}))
+          if (published) renderBoundStatus(published)
+          else saved.textContent = '草稿已留在本机'
+          return true
         } catch {
-          saved.textContent = '此浏览器无法保存。'
+          saved.textContent = '浏览器无法保存草稿，请勿关闭。'
+          return false
         }
       }
+
+      authorInput.oninput = noteInput.oninput = saveDraft
+      const controls = [authorInput, noteInput, saveBtn, stampBtn, wipeBtn, undoBtn]
+      undoBtn.disabled = !draftStrokes.length || hasLegacyRaster
+      if (hasLegacyRaster) controls.slice(0,4).forEach(el => el.disabled = true)
+
+      saveBtn.onclick = async () => {
+        if (postCtrl || activePointerId !== null || hasLegacyRaster) return
+        const body = signature()
+        if (lastUploadedSig === body && lastUploadedSeq !== null) {
+          renderBoundStatus(lastUploadedSeq)
+          return
+        }
+        const localOk = saveDraft()
+        if (!draftStrokes.length && !draftStamps.length && !noteInput.value.trim()) {
+          saved.textContent = '画一笔、盖一朵堇花，或写句附言再装订吧。'
+          return
+        }
+        const ctrl = postCtrl = new AbortController()
+        controls.forEach(el => el.disabled = true)
+        saved.textContent = '正在装订…'
+        const timer = setTimeout(() => ctrl.abort(),8000)
+        try {
+          const res = await fetch(GUESTBOOK_API,{
+            method:'POST',headers:{'Content-Type':'application/json'},body,signal:ctrl.signal
+          })
+          const data = await res.json()
+          if (disposed) return
+          if (!res.ok || !data.ok || !Number.isSafeInteger(data.page?.seq)) {
+            if (res.status >= 500) throw Error('unavailable')
+            saved.textContent = (data.error || '未能装订，请稍后再试。') + (localOk ? ' 草稿已保留。' : '')
+            return
+          }
+          const page = data.page
+          const prev = remotePages[browseIdx]
+          if (!remotePages.some(p => p.seq === page.seq)) {
+            remotePages.unshift(page)
+            remoteTotal = Math.max(remotePages.length,(remoteTotal || 0)+1)
+          }
+          if (prev) browseIdx = remotePages.indexOf(prev)
+          lastUploadedSig = body
+          lastUploadedSeq = page.seq
+          saveDraft()
+          renderBoundStatus(page.seq)
+          syncBrowseUI({replay: !prev})
+          if (remoteError && !remoteNextCursor) fetchRemotePages({reset:true})
+        } catch {
+          if (!disposed) saved.textContent = '未能确认是否公开，请先翻看留言。' +
+            (localOk ? '草稿已保留。' : '本机未能保存，请勿关闭。')
+        } finally {
+          clearTimeout(timer)
+          postCtrl = null
+          controls.forEach(el => el.disabled = false)
+          undoBtn.disabled = !draftStrokes.length
+        }
+      }
+
+      sheet.addEventListener('click', e => {
+        if (e.target.closest('[data-sketch-new]')) {
+          if (postCtrl || activePointerId !== null || lastUploadedSig !== signature()) return
+          noteInput.value = ''
+          wipeBtn.click()
+          noteInput.focus()
+          return
+        }
+        const tabBtn = e.target.closest('[data-sketch-tab]')
+        if (tabBtn) {
+          switchMode(tabBtn.dataset.sketchTab)
+          return
+        }
+        const peekBtn = e.target.closest('[data-sketch-peek]')
+        if (peekBtn) {
+          const index = remotePages.findIndex(page => page.seq === Number(peekBtn.dataset.sketchPeek))
+          switchMode('browse', Math.max(0,index))
+          return
+        }
+        const turnBtn = e.target.closest('[data-sketch-turn]')
+        if (turnBtn) {
+          turnBrowsePage(Number(turnBtn.dataset.sketchTurn) || 1)
+          return
+        }
+        if (e.target.closest('[data-sketch-replay]')) {
+          if (mode === 'browse' && remotePages[browseIdx]) {
+            replayLeaf(browseCanvas, remotePages[browseIdx])
+          }
+          return
+        }
+        if (e.target.closest('[data-sketch-retry]')) {
+          fetchRemotePages({ reset: true })
+        }
+      })
+
+      updateBrowseTabBadge()
+      fetchRemotePages({ reset: true })
     }
 
     function renderDesktop() {
@@ -950,6 +1739,7 @@
       clearTimeout(armBreatheTimer)
       clearTimeout(whisperTimer)
       stopTurntableLoop()
+      stopGuestWork()
 
       const wasOpen = activeKey !== null && !closing
       activeKey = key
@@ -984,6 +1774,7 @@
     function finishClose(notify) {
       clearTimeout(closeTimer)
       clearTimeout(whisperTimer)
+      stopGuestWork()
       closeTimer = null
       whisperTimer = null
       closing = false
@@ -1002,6 +1793,7 @@
       clearTimeout(armBreatheTimer)
       clearTimeout(whisperTimer)
       stopTurntableLoop()
+      stopGuestWork()
 
       const prevKey = activeKey
       activeKey = null
@@ -1131,6 +1923,18 @@
           e.preventDefault()
           e.stopPropagation()
           stepWhisper(e.key === 'ArrowRight' ? 1 : -1)
+          return
+        }
+        if (
+          activeKey === 'guest' &&
+          typeof guestKeyStep === 'function' &&
+          (e.key === 'ArrowRight' || e.key === 'ArrowLeft') &&
+          !e.target.closest('input, textarea')
+        ) {
+          if (guestKeyStep(e.key === 'ArrowRight' ? 1 : -1)) {
+            e.preventDefault()
+            e.stopPropagation()
+          }
         }
       },
       true

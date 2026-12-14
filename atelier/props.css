@@ -2191,3 +2191,85 @@
 .gramo-label-bottom,.gramo-plate-title,.gramo-plate-kicker{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:100%}
 .gramo-deck button:disabled{opacity:.6;cursor:default}
 @media(max-width:810px){.prop-mover--music{flex-direction:column}.crate{width:min(416px,92vw);transform:none}}
+
+/* Traveller's sketchbook: ruled stationery, index tabs and leaf folios */
+.sketch-book {
+  width: min(654px, 94vw, max(520px, 84dvh));
+  color-scheme: light;
+}
+.sketch-head { align-items: center; gap: 14px; margin-right: 0; }
+.sketch-heading { padding-right: 10px; }
+.sketch-tabs {
+  display: flex;
+  margin: 18px 0 0;
+  gap: 14px;
+  border-bottom: 1px solid #94755055;
+}
+.sketch-tab {
+  padding: 5px 3px;
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+  font: 14px/1.6 var(--serif);
+  color: #755844;
+}
+.sketch-tab.is-active { border-color: #765183; color: #573765; font-weight: bold; }
+.sketch-tab:hover, .sketch-saved-link:hover { color: #7e427f; }
+.sketch-book :focus-visible { outline: 2px solid #805987; outline-offset: 1px; }
+.sketch-book button:disabled { opacity: .43; cursor: default; transform: none; }
+.sketch-margins { display: grid; grid-template-columns: 1fr 2fr; gap: 16px; margin-top: 12px; }
+.sketch-input {
+  width:100%; min-width:0; border:0; border-bottom:1px solid #8b643d63;
+  color:#3e2f25; padding:6px 2px; background:transparent; border-radius:0;
+  font: 15px/1.6 var(--serif);
+}
+.sketch-input::placeholder { color:#81644d; font-size:13px; }
+.sketch-input:focus-visible { outline:0; border-bottom-color:#765183; }
+.sketch-saved-link { color:#63416a; padding:0 6px; border-bottom:1px dashed; }
+.sketch-browse-empty {
+  display:grid; align-content:center; justify-items:center; min-height: min(43vh,330px);
+  padding:20px; text-align:center; border-block:1px solid #b7956d66;
+  background:repeating-linear-gradient(0deg,transparent 0 27px,#8b663511 27px 28px);
+}
+.sketch-browse-empty::before { content:'✽'; font:38px Georgia; color:#8c6792; }
+.sketch-empty-msg { margin:12px 0 22px; font:16px/1.8 var(--serif); }
+.sketch-leaf-meta, .sketch-leaf-stamp, .sketch-browse-bar,
+.sketch-browse-tools,.sketch-empty-actions,.sketch-pager {
+  display:flex; align-items:center; gap:9px; flex-wrap:wrap;
+}
+.sketch-leaf-meta,.sketch-browse-bar { justify-content:space-between; margin:14px 0 8px; }
+.sketch-leaf-stamp { color:#755339; font:12px Georgia,serif; letter-spacing:.055em; }
+.sketch-leaf-seq { color:#825787; }
+.sketch-leaf-date { color:inherit; letter-spacing:inherit; }
+.sketch-leaf-author { font:16px/1.6 var(--serif); color:#5e3a50; overflow-wrap:anywhere; }
+.sketch-browse-canvas { display:block; width:100%; height:auto; }
+.sketch-leaf-note {
+  font:17px/1.85 var(--serif); margin:12px 2px; color:#442e21; overflow-wrap:anywhere;
+  padding:2px 12px; border-left:2px solid #99729e;
+}
+.text-only .sketch-canvas-wrap { display:none; }
+.text-only .sketch-leaf-note {
+  min-height:min(34vh,250px); border:0; padding:30px 16px; font:19px/34px var(--serif);
+  background:repeating-linear-gradient(180deg,transparent 0 33px,#946e4730 33px 34px);
+}
+.sketch-btn--compact { padding:6px 9px; border-color:transparent; background:transparent; }
+.sketch-btn--ink { color:#674372; border-color:#92619472; background:#8c67921c; }
+.sketch-page-ind,.sketch-fetch-status { font-size:12px; color:#74513a; }
+.sketch-fetch-status:empty {display:none}
+.sketch-fetch-status {margin:6px 0}
+.sketch-browse-bar { border-top:1px solid #98765355; padding-top:12px; }
+@media(max-width:660px){
+  .sketch-head {display:block}
+  .sketch-tabs {margin-top:10px}
+  .sketch-margins {grid-template-columns:1fr;gap:6px;margin-top:5px}
+  .sketch-input {font-size:16px}
+  .sketch-actions {gap:6px}
+  .sketch-actions .sketch-btn {padding:7px 9px;font-size:13px}
+  .sketch-pager,.sketch-browse-tools {width:100%;justify-content:space-between;gap:3px}
+  .sketch-browse-bar {gap:12px}
+  .sketch-heading{padding-right:55px}
+  .sketch-leaf-meta {gap:5px}
+}
+@media(max-width:370px){
+  .sketch-actions {display:grid;grid-template-columns:1fr 1fr}
+  .sketch-tabs {gap:5px}
+}

@@ -391,12 +391,12 @@
       article.innerHTML =
         `<div class="kicker">SUMiRE　/　${escapeHTML(dateDot)}</div>` +
         `<h1>${escapeHTML(p.title)}</h1>` +
-        `<div class="original">${p.html}</div>` +
+        `<div class="original${p.edition ? ' dispatch' : ''}">${p.html}</div>` +
         `<div class="folio-colophon">` +
         `<div class="colophon-ornament" aria-hidden="true">───　✳　───</div>` +
         `<div class="colophon-meta">` +
         `<span>阁楼藏书 · 第 ${volNo} / ${totalNo} 卷</span>` +
-        `<a href="../${encodeURI(p.path)}" target="_blank" rel="noopener">旧站原文 ↗</a>` +
+        `<a href="../${encodeURI(p.path)}" target="_blank" rel="noopener">${p.edition ? '文章直达' : '旧站原文'} ↗</a>` +
         `</div>` +
         `<div class="colophon-nav">` +
         (total > 1
